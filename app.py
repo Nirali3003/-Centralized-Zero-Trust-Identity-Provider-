@@ -50,7 +50,10 @@ def login():
 def callback():
     try:
         token = keycloak.authorize_access_token()
-        session["user"] = token.get("userinfo")
+        userinfo = token.get("userinfo")
+        # Store both userinfo and id_token in session
+        session["user"] = userinfo
+        session["id_token"] = token.get("id_token")
         return redirect("/")
     except Exception as e:
         session.clear()
@@ -58,8 +61,20 @@ def callback():
 
 @app.route("/logout")
 def logout():
+    # Get the ID token before clearing session
+    id_token = session.get("id_token")
     session.clear()
-    return redirect("http://localhost:8080/realms/infotact/protocol/openid-connect/logout?redirect_uri=http://localhost:5000")
+    
+    # Build logout URL
+    keycloak_logout_url = "http://localhost:8080/realms/infotact/protocol/openid-connect/logout"
+    redirect_url = "http://localhost:5000"
+    
+    # If we have an ID token, include it in the logout request
+    if id_token:
+        return redirect(f"{keycloak_logout_url}?id_token_hint={id_token}&post_logout_redirect_uri={redirect_url}")
+    else:
+        # Fallback: just clear session and redirect to home
+        return redirect("/")
 
 if __name__ == "__main__":
     app.run(port=5000, debug=True)
